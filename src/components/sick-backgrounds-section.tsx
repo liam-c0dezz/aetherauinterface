@@ -19,7 +19,7 @@ interface SliderControl {
 // never churn.
 const CONTROLS: SliderControl[] = [
   { key: "speed", label: "Drift", min: 1, max: 20, step: 1 },
-  { key: "distortion", label: "Softness", min: 0, max: 60, step: 1 },
+  { key: "distortion", label: "Turbulence", min: 0, max: 30, step: 1 },
   { key: "swirl", label: "Flow", min: 0, max: 60, step: 1 },
   { key: "scale", label: "Scale", min: 0.2, max: 1.2, step: 0.05 },
 ];
@@ -34,22 +34,22 @@ const MOODS: Mood[] = [
   {
     name: "Dusk",
     colors: { color1: "#0a0a0b", color2: "#1d1740", color3: "#7c6cff" },
-    values: { speed: 5, distortion: 24, swirl: 22, scale: 0.5 },
+    values: { speed: 5, distortion: 6, swirl: 40, scale: 0.5 },
   },
   {
     name: "Ember",
     colors: { color1: "#0a0a0b", color2: "#33150f", color3: "#ff8a5c" },
-    values: { speed: 4, distortion: 30, swirl: 18, scale: 0.45 },
+    values: { speed: 4, distortion: 8, swirl: 34, scale: 0.45 },
   },
   {
     name: "Tide",
     colors: { color1: "#0a0a0b", color2: "#0b2a33", color3: "#4fd1c5" },
-    values: { speed: 6, distortion: 20, swirl: 26, scale: 0.55 },
+    values: { speed: 6, distortion: 5, swirl: 46, scale: 0.55 },
   },
   {
     name: "Mono",
     colors: { color1: "#0a0a0b", color2: "#26262b", color3: "#d9d9e0" },
-    values: { speed: 4, distortion: 28, swirl: 14, scale: 0.4 },
+    values: { speed: 4, distortion: 7, swirl: 30, scale: 0.4 },
   },
 ];
 
@@ -92,11 +92,11 @@ export function SickBackgroundsSection() {
       preset: "custom",
       ...mood.colors,
       rotation: -35,
-      proportion: 55,
+      proportion: 42,
       softness: 100,
       offset: 200,
       shape: "Edge",
-      shapeSize: 50,
+      shapeSize: 0,
       swirlIterations: 6,
       speed: values.speed,
       distortion: values.distortion,
