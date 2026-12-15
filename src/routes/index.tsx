@@ -85,6 +85,9 @@ function AetheraFrame() {
     };
     window.addEventListener("message", onMessage);
     window.addEventListener("resize", sendViewport);
+    // The iframe usually finishes loading before React hydrates, so its first
+    // reports (and its load event) are missed. Asking again makes it resend.
+    sendViewport();
     return () => {
       window.removeEventListener("message", onMessage);
       window.removeEventListener("resize", sendViewport);
@@ -204,20 +207,18 @@ function AetheraFrame() {
 
         {/* The app. On the landing screen it sits in the page flow at its
             natural height, so there is a single scrollbar; sign-in and the
-            editor promote it to a full-viewport layer. */}
-        <iframe
-          ref={iframeRef}
-          src="/api/public/aethera"
-          title="Aethera"
-          onLoad={sendViewport}
-          className={appMode ? "fixed inset-0 z-50 h-full w-full" : "block w-full"}
-          style={{
-            border: 0,
-            background: "#0a0a0b",
-            colorScheme: "dark",
-            height: appMode ? undefined : height ? `${height}px` : "100svh",
-          }}
-        />
+            editor promote it to a full-viewport layer. The wrapper keeps its
+            height either way so the page behind never changes length. */}
+        <div style={{ height: height ? `${height}px` : "100svh" }}>
+          <iframe
+            ref={iframeRef}
+            src="/api/public/aethera"
+            title="Aethera"
+            onLoad={sendViewport}
+            className={appMode ? "fixed inset-0 z-50 h-full w-full" : "block h-full w-full"}
+            style={{ border: 0, background: "#0a0a0b", colorScheme: "dark" }}
+          />
+        </div>
       </main>
     </div>
   );
