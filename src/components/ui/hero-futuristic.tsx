@@ -1,43 +1,46 @@
 import { ArrowDown } from "lucide-react";
-import { type ComponentType, useEffect, useState } from "react";
+import { Component, type ComponentType, type ReactNode, useEffect, useState } from "react";
 
 export interface HeroFuturisticProps {
   title?: string;
   subtitle?: string;
   className?: string;
+  /** Rendered under the subtitle, e.g. call-to-action buttons. */
+  actions?: ReactNode;
 }
 
-const DEFAULT_TITLE = "Build Your Dreams";
+const DEFAULT_TITLE = "Build your dreams.";
 const DEFAULT_SUBTITLE = "AI-powered creativity for the next generation.";
+
+/**
+ * The 3D scene depends on WebGPU and two remote textures. Any failure there
+ * (no adapter, blocked image host, lost device) must degrade to the calm
+ * ambient backdrop instead of taking the whole route down.
+ */
+class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    console.warn("Hero 3D scene unavailable, showing the static backdrop instead.", error);
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
 
 export const HeroFuturistic = ({
   title = DEFAULT_TITLE,
   subtitle = DEFAULT_SUBTITLE,
   className,
+  actions,
 }: HeroFuturisticProps) => {
   const titleWords = title.split(" ");
-
-  const [visibleWords, setVisibleWords] = useState(0);
-  const [subtitleVisible, setSubtitleVisible] = useState(false);
-  const [delays, setDelays] = useState<number[]>([]);
-  const [subtitleDelay, setSubtitleDelay] = useState(0);
   const [Scene, setScene] = useState<ComponentType | null>(null);
-
-  useEffect(() => {
-    setDelays(titleWords.map(() => Math.random() * 0.07));
-    setSubtitleDelay(Math.random() * 0.1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [title]);
-
-  useEffect(() => {
-    if (visibleWords < titleWords.length) {
-      const timeout = setTimeout(() => setVisibleWords((count) => count + 1), 600);
-      return () => clearTimeout(timeout);
-    }
-    const timeout = setTimeout(() => setSubtitleVisible(true), 800);
-    return () => clearTimeout(timeout);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visibleWords]);
 
   useEffect(() => {
     // The 3D scene needs WebGPU and browser-only APIs, so it's loaded
@@ -45,88 +48,83 @@ export const HeroFuturistic = ({
     if (typeof navigator === "undefined" || !("gpu" in navigator)) return;
 
     let active = true;
-    import("./hero-futuristic-scene").then((mod) => {
-      if (active) setScene(() => mod.HeroFuturisticScene);
-    });
+    import("./hero-futuristic-scene")
+      .then((mod) => {
+        if (active) setScene(() => mod.HeroFuturisticScene);
+      })
+      .catch(() => {
+        /* keep the static backdrop */
+      });
     return () => {
       active = false;
     };
   }, []);
 
+  const afterTitle = titleWords.length * 0.09;
+
   return (
-    <div className={`relative h-svh w-full overflow-hidden bg-black ${className ?? ""}`}>
+    <section
+      className={`relative flex h-svh min-h-[560px] w-full items-center justify-center overflow-hidden bg-[#0a0a0b] ${className ?? ""}`}
+    >
+      {/* Ambient drift — always present, so the hero never looks empty */}
+      <div className="ae-ambient" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </div>
+
       {Scene ? (
-        <Scene />
-      ) : (
-        <div className="absolute inset-0 bg-gradient-to-b from-neutral-900 via-black to-neutral-950" />
-      )}
-
-      {/* Darkening vignette so the title stays legible over bright parts of the scene */}
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/70 via-black/20 to-black/80" />
-
-      <div className="absolute inset-0 z-10 flex w-full flex-col items-center justify-center px-10 uppercase pointer-events-none">
-        <div className="text-3xl font-extrabold md:text-5xl xl:text-6xl 2xl:text-7xl">
-          <div className="flex space-x-2 overflow-hidden text-white lg:space-x-6 [text-shadow:0_2px_24px_rgb(0_0_0_/_90%),0_1px_4px_rgb(0_0_0_/_95%)]">
-            {titleWords.map((word, index) => (
-              <div
-                key={`${word}-${index}`}
-                className={index < visibleWords ? "hero-futuristic-fade-in" : ""}
-                style={{
-                  animationDelay: `${index * 0.13 + (delays[index] || 0)}s`,
-                  opacity: index < visibleWords ? undefined : 0,
-                }}
-              >
-                {word}
-              </div>
-            ))}
+        <SceneBoundary>
+          <div className="absolute inset-0" aria-hidden="true">
+            <Scene />
           </div>
-        </div>
-        <div className="mt-2 text-xs font-bold text-white md:text-xl xl:text-2xl 2xl:text-3xl [text-shadow:0_2px_16px_rgb(0_0_0_/_90%),0_1px_3px_rgb(0_0_0_/_95%)]">
+        </SceneBoundary>
+      ) : null}
+
+      {/* Soft vignette so the title stays legible over bright parts of the scene */}
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(10,10,11,0.55)_0%,rgba(10,10,11,0.15)_45%,rgba(10,10,11,0.85)_100%)]" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-40 bg-gradient-to-b from-transparent to-[#0a0a0b]" />
+
+      <div className="pointer-events-none relative z-10 flex w-full max-w-6xl flex-col items-center px-6 text-center">
+        <h1 className="text-balance text-[clamp(3.25rem,9vw,8rem)] font-semibold leading-[0.98] tracking-[-0.045em] text-[#f5f5f7]">
+          {titleWords.map((word, index) => (
+            <span
+              key={`${word}-${index}`}
+              className="ae-rise inline-block"
+              style={{ animationDelay: `${0.15 + index * 0.09}s` }}
+            >
+              {word}
+              {index < titleWords.length - 1 ? " " : ""}
+            </span>
+          ))}
+        </h1>
+        <p
+          className="ae-rise mt-6 max-w-2xl text-balance text-[clamp(1.125rem,1.9vw,1.5rem)] leading-snug tracking-[-0.01em] text-[#f5f5f7]/65"
+          style={{ animationDelay: `${0.3 + afterTitle}s` }}
+        >
+          {subtitle}
+        </p>
+        {actions ? (
           <div
-            className={subtitleVisible ? "hero-futuristic-fade-in-subtitle" : ""}
-            style={{
-              animationDelay: `${titleWords.length * 0.13 + 0.2 + subtitleDelay}s`,
-              opacity: subtitleVisible ? undefined : 0,
-            }}
+            className="ae-rise pointer-events-auto mt-10 flex flex-wrap items-center justify-center gap-3"
+            style={{ animationDelay: `${0.45 + afterTitle}s` }}
           >
-            {subtitle}
+            {actions}
           </div>
-        </div>
+        ) : null}
       </div>
 
       <button
         type="button"
-        className="hero-futuristic-explore-btn absolute inset-x-0 bottom-8 z-10 mx-auto flex w-fit items-center gap-2 rounded-full border border-white/25 bg-white/10 px-5 py-2.5 text-xs font-semibold uppercase tracking-wide text-white opacity-0 backdrop-blur-md transition-colors hover:bg-white/20"
-        style={{ animationDelay: "2.2s" }}
+        aria-label="Scroll to explore"
+        className="ae-rise absolute inset-x-0 bottom-8 z-10 mx-auto flex h-11 w-fit items-center gap-2 rounded-full border border-white/10 bg-white/5 px-5 text-sm font-medium text-white/70 backdrop-blur-md transition-colors duration-200 hover:bg-white/10 hover:text-white"
+        style={{ animationDelay: `${0.9 + afterTitle}s` }}
         onClick={() => window.scrollTo({ top: window.innerHeight, behavior: "smooth" })}
       >
         Scroll to explore
-        <ArrowDown className="hero-futuristic-arrow-bounce h-4 w-4" strokeWidth={2.5} />
+        <ArrowDown className="ae-nudge h-4 w-4" strokeWidth={2} />
       </button>
-
-      <style>{`
-        @keyframes hero-futuristic-fade-in-kf {
-          from { opacity: 0; transform: translateY(14px); }
-          to { opacity: 1; transform: translateY(0); }
-        }
-        .hero-futuristic-fade-in {
-          animation: hero-futuristic-fade-in-kf 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-        }
-        .hero-futuristic-fade-in-subtitle {
-          animation: hero-futuristic-fade-in-kf 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-        }
-        .hero-futuristic-explore-btn {
-          animation: hero-futuristic-fade-in-kf 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-        }
-        @keyframes hero-futuristic-arrow-bounce-kf {
-          0%, 100% { transform: translateY(0); }
-          50% { transform: translateY(4px); }
-        }
-        .hero-futuristic-arrow-bounce {
-          animation: hero-futuristic-arrow-bounce-kf 1.6s ease-in-out infinite;
-        }
-      `}</style>
-    </div>
+    </section>
   );
 };
 

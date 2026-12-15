@@ -166,7 +166,6 @@ export function AnimatedGradient({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const frameIdRef = useRef<number | undefined>(undefined);
-  const startTimeRef = useRef<number>(0);
 
   const [isMounted, setIsMounted] = useState(false);
   const [hasWebGLError, setHasWebGLError] = useState(false);
@@ -201,6 +200,11 @@ export function AnimatedGradient({
       speed: config.speed ?? preset.speed,
     };
   }, [config]);
+
+  // The render loop reads its targets from a ref so that changing a parameter
+  // never tears down the WebGL program or restarts the animation clock.
+  const paramsRef = useRef(params);
+  paramsRef.current = params;
 
   useEffect(() => {
     if (hasWebGLError) return;
@@ -288,12 +292,13 @@ export function AnimatedGradient({
         u_swirlIterations: gl.getUniformLocation(program, "u_swirlIterations"),
       };
 
+      let pixelRatio = 1;
       const resize = () => {
         const width = container.clientWidth;
         const height = container.clientHeight;
-        const pixelRatio = window.devicePixelRatio || 1;
-        canvas.width = width * pixelRatio;
-        canvas.height = height * pixelRatio;
+        pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.max(1, Math.round(width * pixelRatio));
+        canvas.height = Math.max(1, Math.round(height * pixelRatio));
         canvas.style.width = `${width}px`;
         canvas.style.height = `${height}px`;
         gl.viewport(0, 0, canvas.width, canvas.height);
@@ -303,43 +308,120 @@ export function AnimatedGradient({
       const resizeObserver = new ResizeObserver(resize);
       resizeObserver.observe(container);
 
-      startTimeRef.current = performance.now();
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-      const animate = (time: number) => {
-        const elapsed = (time - startTimeRef.current) / 1000;
-        const speed = (params.speed / 100) * 5;
+      // Live values ease toward their targets, so slider drags and mood
+      // changes glide instead of snapping.
+      const initial = paramsRef.current;
+      const live = {
+        scale: initial.scale,
+        rotation: initial.rotation,
+        proportion: initial.proportion,
+        softness: initial.softness,
+        shapeSize: initial.shapeSize,
+        distortion: initial.distortion,
+        swirl: initial.swirl,
+        speed: initial.speed,
+        c1: hexToRgba(initial.color1),
+        c2: hexToRgba(initial.color2),
+        c3: hexToRgba(initial.color3),
+      };
+      const NUMERIC = [
+        "scale",
+        "rotation",
+        "proportion",
+        "softness",
+        "shapeSize",
+        "distortion",
+        "swirl",
+        "speed",
+      ] as const;
 
-        gl.uniform1f(uniforms.u_time, elapsed * speed + params.offset * 0.01);
+      // Phase is integrated frame by frame, so changing speed alters the rate
+      // of drift without jumping the pattern to a different point in time.
+      let phase = 0;
+      let last = performance.now();
+      let visible = true;
+      let running = false;
+
+      const draw = (time: number) => {
+        const target = paramsRef.current;
+        const dt = Math.min((time - last) / 1000, 0.1);
+        last = time;
+        const k = reduceMotion ? 1 : 1 - Math.exp(-dt * 6);
+
+        for (const key of NUMERIC) {
+          live[key] += (target[key] - live[key]) * k;
+        }
+        const targets = [
+          hexToRgba(target.color1),
+          hexToRgba(target.color2),
+          hexToRgba(target.color3),
+        ];
+        [live.c1, live.c2, live.c3].forEach((color, index) => {
+          for (let channel = 0; channel < 4; channel++) {
+            color[channel] += (targets[index][channel] - color[channel]) * k;
+          }
+        });
+
+        if (!reduceMotion) phase += dt * (live.speed / 100) * 5;
+
+        gl.uniform1f(uniforms.u_time, phase + target.offset * 0.01);
         gl.uniform2f(uniforms.u_resolution, canvas.width, canvas.height);
-        gl.uniform1f(uniforms.u_pixelRatio, window.devicePixelRatio || 1);
-        gl.uniform1f(uniforms.u_scale, params.scale);
-        gl.uniform1f(uniforms.u_rotation, (params.rotation * Math.PI) / 180);
-
-        const c1 = hexToRgba(params.color1);
-        const c2 = hexToRgba(params.color2);
-        const c3 = hexToRgba(params.color3);
-        gl.uniform4f(uniforms.u_color1, c1[0], c1[1], c1[2], c1[3]);
-        gl.uniform4f(uniforms.u_color2, c2[0], c2[1], c2[2], c2[3]);
-        gl.uniform4f(uniforms.u_color3, c3[0], c3[1], c3[2], c3[3]);
-
-        gl.uniform1f(uniforms.u_proportion, params.proportion / 100);
-        gl.uniform1f(uniforms.u_softness, params.softness / 100);
-        gl.uniform1f(uniforms.u_shape, PatternShapes[params.shape]);
-        gl.uniform1f(uniforms.u_shapeScale, params.shapeSize / 100);
-        gl.uniform1f(uniforms.u_distortion, params.distortion / 50);
-        gl.uniform1f(uniforms.u_swirl, params.swirl / 100);
-        gl.uniform1f(uniforms.u_swirlIterations, params.swirl === 0 ? 0 : params.swirlIterations);
+        gl.uniform1f(uniforms.u_pixelRatio, pixelRatio);
+        gl.uniform1f(uniforms.u_scale, live.scale);
+        gl.uniform1f(uniforms.u_rotation, (live.rotation * Math.PI) / 180);
+        gl.uniform4f(uniforms.u_color1, live.c1[0], live.c1[1], live.c1[2], live.c1[3]);
+        gl.uniform4f(uniforms.u_color2, live.c2[0], live.c2[1], live.c2[2], live.c2[3]);
+        gl.uniform4f(uniforms.u_color3, live.c3[0], live.c3[1], live.c3[2], live.c3[3]);
+        gl.uniform1f(uniforms.u_proportion, live.proportion / 100);
+        gl.uniform1f(uniforms.u_softness, live.softness / 100);
+        gl.uniform1f(uniforms.u_shape, PatternShapes[target.shape]);
+        gl.uniform1f(uniforms.u_shapeScale, live.shapeSize / 100);
+        gl.uniform1f(uniforms.u_distortion, live.distortion / 50);
+        gl.uniform1f(uniforms.u_swirl, live.swirl / 100);
+        gl.uniform1f(uniforms.u_swirlIterations, live.swirl < 0.01 ? 0 : target.swirlIterations);
 
         gl.drawArrays(gl.TRIANGLES, 0, 6);
+      };
+
+      const animate = (time: number) => {
+        if (!running) return;
+        draw(time);
         frameIdRef.current = requestAnimationFrame(animate);
       };
 
-      frameIdRef.current = requestAnimationFrame(animate);
+      // Only burn GPU time while the canvas is actually on screen.
+      const sync = () => {
+        const shouldRun = visible && !document.hidden;
+        if (shouldRun && !running) {
+          running = true;
+          last = performance.now();
+          frameIdRef.current = requestAnimationFrame(animate);
+        } else if (!shouldRun && running) {
+          running = false;
+          if (frameIdRef.current !== undefined) cancelAnimationFrame(frameIdRef.current);
+        }
+      };
+
+      const visibilityObserver =
+        typeof IntersectionObserver === "undefined"
+          ? null
+          : new IntersectionObserver((entries) => {
+              visible = entries[entries.length - 1]?.isIntersecting ?? true;
+              sync();
+            });
+      visibilityObserver?.observe(container);
+      document.addEventListener("visibilitychange", sync);
+      sync();
 
       return () => {
+        running = false;
         if (frameIdRef.current !== undefined) {
           cancelAnimationFrame(frameIdRef.current);
         }
+        visibilityObserver?.disconnect();
+        document.removeEventListener("visibilitychange", sync);
         resizeObserver.disconnect();
         gl.deleteProgram(program);
         gl.deleteShader(vertexShader);
@@ -350,7 +432,7 @@ export function AnimatedGradient({
       setHasWebGLError(true);
       return;
     }
-  }, [hasWebGLError, isMounted, params]);
+  }, [hasWebGLError, isMounted]);
 
   if (hasWebGLError) {
     return <WebGLFallback className={cn("absolute inset-0 overflow-hidden", className)} />;
