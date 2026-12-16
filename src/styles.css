@@ -132,6 +132,134 @@
   --sidebar-ring: oklch(0.551 0.027 264.364);
 }
 
+/*
+ * Aethera marketing shell — shared motion + ambient light.
+ * Mirrors the tokens used inside src/aethera.html so the React sections and
+ * the embedded app read as one surface.
+ */
+:root {
+  --ae-bg: #0a0a0b;
+  --ae-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ae-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+@keyframes ae-rise-kf {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.ae-rise {
+  opacity: 0;
+  animation: ae-rise-kf 0.9s var(--ae-ease) forwards;
+}
+
+@keyframes ae-nudge-kf {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(3px);
+  }
+}
+.ae-nudge {
+  animation: ae-nudge-kf 2.4s var(--ae-ease-in-out) infinite;
+}
+
+/* Scroll reveal: elements start hidden and settle in once when they enter view */
+.ae-reveal {
+  opacity: 0;
+  transform: translate3d(0, 18px, 0);
+  transition:
+    opacity 0.8s var(--ae-ease),
+    transform 0.8s var(--ae-ease);
+  transition-delay: var(--d, 0s);
+}
+.ae-reveal.in {
+  opacity: 1;
+  transform: none;
+}
+
+/* Ambient drift: slow, soft, transform-only light behind content */
+@keyframes ae-drift-a {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(6%, 4%, 0) scale(1.08);
+  }
+  100% {
+    transform: translate3d(-4%, 7%, 0) scale(1.02);
+  }
+}
+@keyframes ae-drift-b {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1.04);
+  }
+  50% {
+    transform: translate3d(-7%, -3%, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(5%, -6%, 0) scale(1.1);
+  }
+}
+.ae-ambient {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ae-ambient i {
+  position: absolute;
+  display: block;
+  border-radius: 50%;
+  filter: blur(90px);
+  will-change: transform;
+}
+.ae-ambient i:nth-child(1) {
+  width: 52vmax;
+  height: 52vmax;
+  left: -14vmax;
+  top: -20vmax;
+  background: radial-gradient(circle, rgb(120 130 255 / 22%), transparent 68%);
+  animation: ae-drift-a 28s var(--ae-ease-in-out) infinite alternate;
+}
+.ae-ambient i:nth-child(2) {
+  width: 46vmax;
+  height: 46vmax;
+  right: -16vmax;
+  top: 8vmax;
+  background: radial-gradient(circle, rgb(255 150 110 / 14%), transparent 68%);
+  animation: ae-drift-b 34s var(--ae-ease-in-out) infinite alternate;
+}
+.ae-ambient i:nth-child(3) {
+  width: 40vmax;
+  height: 40vmax;
+  left: 26vmax;
+  bottom: -24vmax;
+  background: radial-gradient(circle, rgb(255 255 255 / 8%), transparent 68%);
+  animation: ae-drift-a 40s var(--ae-ease-in-out) infinite alternate-reverse;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ae-rise,
+  .ae-reveal {
+    opacity: 1;
+    transform: none;
+    animation: none;
+    transition: none;
+  }
+  .ae-nudge,
+  .ae-ambient i {
+    animation: none;
+  }
+}
+
 @layer base {
   * {
     border-color: var(--color-border);

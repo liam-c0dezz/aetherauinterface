@@ -1,15 +1,9 @@
 "use client";
 
-import { type CSSProperties, useMemo, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 
 import { AnimatedGradient, type CustomConfig } from "@/components/ui/animated-gradient";
 import { Slider } from "@/components/ui/slider";
-
-const BASE_COLORS = {
-  color1: "#0a001a",
-  color2: "#1a0b2e",
-  color3: "#f20089",
-};
 
 type ControlKey = "speed" | "distortion" | "swirl" | "scale";
 
@@ -19,91 +13,190 @@ interface SliderControl {
   min: number;
   max: number;
   step: number;
-  defaultValue: number;
 }
 
+// Ranges are deliberately capped on the calm side: the backdrop should drift,
+// never churn.
 const CONTROLS: SliderControl[] = [
-  { key: "speed", label: "Speed", min: 2, max: 40, step: 1, defaultValue: 15 },
-  { key: "distortion", label: "Distortion", min: 0, max: 80, step: 1, defaultValue: 40 },
-  { key: "swirl", label: "Swirl", min: 0, max: 150, step: 1, defaultValue: 80 },
-  { key: "scale", label: "Scale", min: 0.2, max: 1.4, step: 0.05, defaultValue: 0.6 },
+  { key: "speed", label: "Drift", min: 1, max: 20, step: 1 },
+  { key: "distortion", label: "Turbulence", min: 0, max: 30, step: 1 },
+  { key: "swirl", label: "Flow", min: 0, max: 60, step: 1 },
+  { key: "scale", label: "Scale", min: 0.2, max: 1.2, step: 0.05 },
 ];
 
-// Rescopes the shared Slider primitive's theme tokens to stay legible over
-// the busy gradient background, without touching the shared component.
+interface Mood {
+  name: string;
+  colors: Pick<CustomConfig, "color1" | "color2" | "color3">;
+  values: Record<ControlKey, number>;
+}
+
+const MOODS: Mood[] = [
+  {
+    name: "Dusk",
+    colors: { color1: "#0a0a0b", color2: "#1d1740", color3: "#7c6cff" },
+    values: { speed: 5, distortion: 6, swirl: 40, scale: 0.5 },
+  },
+  {
+    name: "Ember",
+    colors: { color1: "#0a0a0b", color2: "#33150f", color3: "#ff8a5c" },
+    values: { speed: 4, distortion: 8, swirl: 34, scale: 0.45 },
+  },
+  {
+    name: "Tide",
+    colors: { color1: "#0a0a0b", color2: "#0b2a33", color3: "#4fd1c5" },
+    values: { speed: 6, distortion: 5, swirl: 46, scale: 0.55 },
+  },
+  {
+    name: "Mono",
+    colors: { color1: "#0a0a0b", color2: "#26262b", color3: "#d9d9e0" },
+    values: { speed: 4, distortion: 7, swirl: 30, scale: 0.4 },
+  },
+];
+
+// Rescopes the shared Slider primitive's theme tokens to stay legible on the
+// dark panel, without touching the shared component.
 const sliderPanelStyle = {
   "--primary": "oklch(1 0 0)",
   "--background": "oklch(1 0 0)",
 } as CSSProperties;
 
 export function SickBackgroundsSection() {
-  const [values, setValues] = useState<Record<ControlKey, number>>(
-    () =>
-      Object.fromEntries(CONTROLS.map((c) => [c.key, c.defaultValue])) as Record<
-        ControlKey,
-        number
-      >,
-  );
+  const [moodIndex, setMoodIndex] = useState(0);
+  const [values, setValues] = useState<Record<ControlKey, number>>(MOODS[0].values);
+  const sectionRef = useRef<HTMLElement>(null);
+  const [shown, setShown] = useState(false);
+
+  useEffect(() => {
+    const node = sectionRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") {
+      setShown(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setShown(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.2 },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  const mood = MOODS[moodIndex];
 
   const config = useMemo<CustomConfig>(
     () => ({
       preset: "custom",
-      ...BASE_COLORS,
-      rotation: -45,
-      proportion: 60,
+      ...mood.colors,
+      rotation: -35,
+      proportion: 42,
       softness: 100,
       offset: 200,
       shape: "Edge",
-      shapeSize: 50,
+      shapeSize: 0,
+      swirlIterations: 6,
       speed: values.speed,
       distortion: values.distortion,
       swirl: values.swirl,
       scale: values.scale,
     }),
-    [values],
+    [mood, values],
   );
 
+  const reveal = `ae-reveal${shown ? " in" : ""}`;
+
   return (
-    <section className="relative flex h-svh w-full flex-col items-center justify-center overflow-hidden bg-black px-6">
-      <AnimatedGradient config={config} />
+    <section
+      id="backgrounds"
+      ref={sectionRef}
+      className="relative w-full bg-[#0a0a0b] px-4 py-24 sm:px-6 md:py-36"
+    >
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-12">
+        <div className={`${reveal} flex max-w-3xl flex-col gap-5`}>
+          <p className="text-sm font-medium text-[#f5f5f7]/45">Live preview</p>
+          <h2 className="text-balance text-[clamp(2.25rem,4.6vw,4rem)] font-semibold leading-[1.02] tracking-[-0.035em] text-[#f5f5f7]">
+            Sick a** backgrounds.
+          </h2>
+          <p className="max-w-xl text-[clamp(1.125rem,1.5vw,1.375rem)] leading-snug text-[#f5f5f7]/65">
+            Pick a mood, nudge the sliders and watch it repaint live. The same engine powers every
+            canvas in Aethera.
+          </p>
+        </div>
 
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/60 via-transparent to-black/70" />
-
-      <div className="relative z-10 flex flex-col items-center gap-3 text-center">
-        <span className="text-xs font-semibold uppercase tracking-[0.3em] text-white/60 [text-shadow:0_1px_8px_rgb(0_0_0_/_80%)]">
-          Live preview
-        </span>
-        <h2 className="text-4xl font-extrabold uppercase text-white [text-shadow:0_2px_24px_rgb(0_0_0_/_90%),0_1px_4px_rgb(0_0_0_/_95%)] md:text-6xl xl:text-7xl">
-          Sick A** Backgrounds
-        </h2>
-        <p className="max-w-md text-sm text-white/80 [text-shadow:0_2px_16px_rgb(0_0_0_/_90%)] md:text-base">
-          Drag the sliders and watch it repaint live — the same engine powers every canvas in
-          Aethera.
-        </p>
-      </div>
-
-      <div
-        style={sliderPanelStyle}
-        className="relative z-10 mt-10 grid w-full max-w-md gap-5 rounded-2xl border border-white/15 bg-black/40 p-6 backdrop-blur-md"
-      >
-        {CONTROLS.map((control) => (
-          <div key={control.key} className="flex flex-col gap-2">
-            <div className="flex items-center justify-between text-xs font-medium uppercase tracking-wide text-white/70">
-              <span>{control.label}</span>
-              <span className="tabular-nums text-white">
-                {values[control.key].toFixed(control.step < 1 ? 2 : 0)}
-              </span>
-            </div>
-            <Slider
-              value={[values[control.key]]}
-              min={control.min}
-              max={control.max}
-              step={control.step}
-              onValueChange={([next]) => setValues((prev) => ({ ...prev, [control.key]: next }))}
-              aria-label={control.label}
-            />
+        <div
+          className={`${reveal} relative isolate overflow-hidden rounded-[28px] border border-white/10 bg-[#131315] md:rounded-[36px]`}
+          style={{ "--d": "0.12s" } as CSSProperties}
+        >
+          <div className="relative h-[52svh] min-h-[320px] w-full md:h-[64svh]">
+            <AnimatedGradient config={config} />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-b from-transparent to-[#0a0a0b]/80" />
           </div>
-        ))}
+
+          <div className="relative flex flex-col gap-8 border-t border-white/10 bg-[#131315] p-6 md:flex-row md:items-center md:gap-12 md:p-8">
+            <div
+              role="radiogroup"
+              aria-label="Mood"
+              className="flex shrink-0 flex-wrap items-center gap-2"
+            >
+              {MOODS.map((item, index) => {
+                const active = index === moodIndex;
+                return (
+                  <button
+                    key={item.name}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => {
+                      setMoodIndex(index);
+                      setValues(item.values);
+                    }}
+                    className={`flex h-11 items-center gap-2.5 rounded-full border px-4 text-[15px] font-medium transition-colors duration-200 ${
+                      active
+                        ? "border-white bg-white text-[#0a0a0b]"
+                        : "border-white/10 bg-white/5 text-[#f5f5f7]/75 hover:border-white/20 hover:bg-white/10 hover:text-white"
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="h-3 w-3 rounded-full ring-1 ring-black/10"
+                      style={{ background: item.colors.color3 }}
+                    />
+                    {item.name}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div
+              style={sliderPanelStyle}
+              className="grid w-full grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-4"
+            >
+              {CONTROLS.map((control) => (
+                <div key={control.key} className="flex flex-col gap-3">
+                  <div className="flex items-center justify-between text-sm font-medium text-[#f5f5f7]/60">
+                    <span>{control.label}</span>
+                    <span className="tabular-nums text-[#f5f5f7]">
+                      {values[control.key].toFixed(control.step < 1 ? 2 : 0)}
+                    </span>
+                  </div>
+                  <Slider
+                    value={[values[control.key]]}
+                    min={control.min}
+                    max={control.max}
+                    step={control.step}
+                    onValueChange={([next]) =>
+                      setValues((prev) => ({ ...prev, [control.key]: next }))
+                    }
+                    aria-label={control.label}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   );
